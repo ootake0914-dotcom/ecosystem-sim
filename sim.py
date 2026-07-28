@@ -291,7 +291,8 @@ class World:
                             flock_cx += other.x
                             flock_cy += other.y
                             flock_count += 1
-                            if d_sq < 100 and d_sq > 0:
+                            # 小さい見た目（半径3ピクセル=内部サイズ0.75）に合わせて、反発する距離（バリア）も小さくする（d_sq < 3.0）
+                            if d_sq < 3.0 and d_sq > 0:
                                 h.vx -= (dx_other / d_sq) * 2.0
                                 h.vy -= (dy_other / d_sq) * 2.0
                         
