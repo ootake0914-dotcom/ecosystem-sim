@@ -73,13 +73,11 @@ class Spore(MovingEntity):
         self.y %= h
 
 class Herbivore(MovingEntity):
-    def __init__(self, x, y, energy, speed_limit=-1.0, infected=False, altruism=-1.0, immunity=-1.0, gregariousness=-1.0):
+    def __init__(self, x, y, energy, speed_limit=-1.0, infected=False, altruism=-1.0, immunity=-1.0):
         super().__init__(x, y, energy, 0.8 if speed_limit == -1.0 else max(0.3, min(2.0, speed_limit + random.uniform(-0.1, 0.1))))
         self.infected = infected
         self.altruism = random.random() if altruism == -1.0 else max(0.0, min(1.0, altruism + random.uniform(-0.1, 0.1)))
         self.immunity = random.random() if immunity == -1.0 else max(0.0, min(1.0, immunity + random.uniform(-0.1, 0.1)))
-        # 群れる遺伝子（0.0: 単独行動 〜 1.0: 強い群れ志向）
-        self.gregariousness = random.random() if gregariousness == -1.0 else max(0.0, min(1.0, gregariousness + random.uniform(-0.1, 0.1)))
 
 class Carnivore(MovingEntity):
     def __init__(self, x, y, energy, speed_limit=-1.0):
@@ -273,46 +271,53 @@ class World:
                 h.vy += random.uniform(-0.1, 0.1)
                 
             # Altruism & Flocking
-            flock_cx, flock_cy, flock_count = 0.0, 0.0, 0
+            align_x, align_y, flock_cx, flock_cy, flock_count = 0.0, 0.0, 0.0, 0.0, 0
             
             if IS_WASM:
-                # バグ修正: 群れの判定(d_sq<2500 -> 距離50)のために検索半径を50.0に拡張
-                nearby_other = self.grid.get_nearby(h.x, h.y, 50.0)
+                nearby_other = self.grid.get_nearby(h.x, h.y, 40.0)
             else:
                 nearby_other = self.herbs
                 
             for other in nearby_other:
                 if not isinstance(other, Herbivore): continue
                 if other.alive and h != other:
-                    d_sq = dist2(h, other)
-                    # Flocking Cohesion (群れる)
-                    if d_sq < 2500 and not h.infected and not other.infected:
-                        flock_cx += other.x
-                        flock_cy += other.y
-                        flock_count += 1
-                        # 密集しすぎないように反発
-                        if d_sq < 100:
-                            mag = math.sqrt(d_sq)
-                            if mag > 0:
-                                h.vx -= ((other.x - h.x)/mag)*0.03
-                                h.vy -= ((other.y - h.y)/mag)*0.03
+                    dx_other = other.x - h.x
+                    dy_other = other.y - h.y
+                    d_sq = dx_other*dx_other + dy_other*dy_other
+                    if d_sq < 1600:
+                        if not h.infected and not other.infected:
+                            align_x += other.vx
+                            align_y += other.vy
+                            flock_cx += other.x
+                            flock_cy += other.y
+                            flock_count += 1
+                            if d_sq < 100 and d_sq > 0:
+                                h.vx -= (dx_other / d_sq) * 2.0
+                                h.vy -= (dy_other / d_sq) * 2.0
+                        
+                        # Altruism
+                        if d_sq < 400 and not h.infected and not other.infected:
+                            if h.energy > 60 and other.energy < 30:
+                                if random.random() < h.altruism:
+                                    h.energy -= 1.0
+                                    other.energy += 1.0
 
-                    # Altruism
-                    if d_sq < 400 and not h.infected and not other.infected:
-                        if h.energy > 60 and other.energy < 30:
-                            if random.random() < h.altruism:
-                                h.energy -= 1.0
-                                other.energy += 1.0
-
-            if flock_count > 0:
+            if flock_count > 0 and not h.infected:
+                align_x /= flock_count
+                align_y /= flock_count
+                a_mag = math.sqrt(align_x**2 + align_y**2)
+                if a_mag > 0:
+                    h.vx += (align_x / a_mag) * 0.04
+                    h.vy += (align_y / a_mag) * 0.04
+                
                 flock_cx /= flock_count
                 flock_cy /= flock_count
-                dx = flock_cx - h.x
-                dy = flock_cy - h.y
-                mag = math.sqrt(dx*dx + dy*dy)
-                if mag > 0:
-                    h.vx += (dx/mag) * 0.06 * h.gregariousness
-                    h.vy += (dy/mag) * 0.06 * h.gregariousness
+                cx = flock_cx - h.x
+                cy = flock_cy - h.y
+                c_mag = math.sqrt(cx**2 + cy**2)
+                if c_mag > 0:
+                    h.vx += (cx / c_mag) * 0.015
+                    h.vy += (cy / c_mag) * 0.015
                 
             for c in self.carns:
                 if not c.alive: continue
@@ -366,7 +371,7 @@ class World:
                     self.spores.append(Spore(h.x, h.y))
             elif h.energy > HERB_REP_THRESH and not h.infected and len(self.herbs) < MAX_HERBS:
                 h.energy -= HERB_REP_COST
-                self.herbs.append(Herbivore(h.x, h.y, 80, h.speed_limit, False, h.altruism, h.immunity, h.gregariousness))
+                self.herbs.append(Herbivore(h.x, h.y, 80, h.speed_limit, False, h.altruism, h.immunity))
 
         # Carnivores
         for c in self.carns:

@@ -118,9 +118,8 @@ class GUI:
         self.show_glow = not IS_WASM
         self.tick = 0
 
-        self.hist = {k: [] for k in
-                     ["plants", "herbs", "carns", "apexs", "spores",
-                      "decomps", "garbages", "altruism", "immunity", "speed", "flock"]}
+        self.hist = {k: [] for k in ["plants", "herbs", "carns", "apexs", "spores", 
+                      "decomps", "garbages", "altruism", "immunity", "speed"]}
 
     # ------------------------------------------------------------------
     def _make_vignette(self):
@@ -245,7 +244,6 @@ class GUI:
             self.hist["altruism"].append(sum(h.altruism for h in w.herbs) / n)
             self.hist["immunity"].append(sum(h.immunity for h in w.herbs) / n)
             self.hist["speed"].append(sum(h.speed_limit for h in w.herbs) / n)
-            self.hist["flock"].append(sum(h.gregariousness for h in w.herbs) / n)
 
     def save_plot(self):
         try:
@@ -263,7 +261,6 @@ class GUI:
             ax2.plot(self.hist["altruism"], label="Avg Altruism", color="blue")
             ax2.plot(self.hist["immunity"], label="Avg Immunity", color="darkblue")
             ax2.plot(self.hist["speed"], label="Avg Speed", color="orange", linestyle="--")
-            ax2.plot(self.hist["flock"], label="Avg Flocking", color="violet", linestyle=":")
             ax1.set_ylabel("Population Count")
             ax2.set_ylabel("Genetics")
             ax1.legend(loc="upper left")
